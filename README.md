@@ -25,7 +25,7 @@ The extension is intentionally simple: it exposes a single secure JSON endpoint,
 | `phpfpm` | Pool saturation (off by default — needs status URL) |
 | `deploy` | Deploy mode, config drift |
 | `ssl` | Certificate expiry |
-| `log` / `log_errors` | Log growth; ERROR/CRITICAL bursts in `system.log`/`exception.log` (with a known-noise allowlist) |
+| `log` / `log_errors` | Log growth; ERROR/CRITICAL bursts in `system.log`/`exception.log` (with a known-noise allowlist; Magento's own address-validator rejections are classified as customer input, not errors) |
 
 **Commerce signals**
 

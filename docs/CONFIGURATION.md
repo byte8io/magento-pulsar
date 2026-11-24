@@ -447,6 +447,16 @@ Parses **only** `CRITICAL` and `ERROR` lines from `exception.log` and `system.lo
   That substring matches every `plenty_*` variant. (Note: those particular lines are logged at `WARNING`, which `log_errors` already ignores — the allowlist matters when a benign message is logged at ERROR/CRITICAL.)
 - Suppressed entries are tallied as `suppressed_count` in the health payload, so the filter is observable and can't silently hide a flood.
 
+**Classify Customer Input Rejections** (`byte8_pulsar/checks/log_errors_input_classification`, default **Yes**): Magento 2.4.7+ validates checkout address fields (phone, street, city, name) against a character allowlist and logs every rejection at `CRITICAL`. With this on, those lines are recognised as customer input rejections — counted per field under `input_rejections` and listed separately in Pulsar as **Customer input** — but never counted as errors and never raising a "new log error type" alert. Turn it off only if you want them treated as ordinary CRITICAL errors again.
+
+**Additional Input Rejection Patterns** (`byte8_pulsar/checks/log_errors_input_patterns`): one per line as `field: substring`, e.g.
+
+  ```
+  postcode: Invalid Postcode
+  ```
+
+  Extends the built-in list for custom validators or a newer Magento release that adds messages. Case-insensitive substring match; a line without a colon is filed under the field `other`.
+
 ### Database Size — Thresholds
 
 Cached for 24 hours (the query is heavier than the others). Reports total schema size and the 10 largest tables.

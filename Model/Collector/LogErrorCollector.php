@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Byte8\Pulsar\Model\Collector;
 
+use Byte8\Pulsar\Model\Collector\LogError\InputRejectionClassifier;
+use Byte8\Pulsar\Model\Collector\LogError\InputRejectionClassifierFactory;
 use Byte8\Pulsar\Model\Collector\LogError\MessageNormalizer;
 use Byte8\Pulsar\Model\Config;
 use Magento\Framework\App\Filesystem\DirectoryList;
@@ -33,11 +35,18 @@ class LogErrorCollector implements CollectorInterface
     /** Count of entries suppressed by the known-noise allowlist this run. */
     private int $suppressedCount = 0;
 
+    /** Null when customer-input classification is disabled. Built per collect(). */
+    private ?InputRejectionClassifier $classifier = null;
+
+    /** @var list<array{field: string, timestamp: string, message: string}> */
+    private array $inputHits = [];
+
     public function __construct(
         private readonly DirectoryList $directoryList,
         private readonly FlagManager $flagManager,
         private readonly Config $config,
-        private readonly MessageNormalizer $normalizer
+        private readonly MessageNormalizer $normalizer,
+        private readonly InputRejectionClassifierFactory $classifierFactory
     ) {
     }
 
@@ -58,6 +67,17 @@ class LogErrorCollector implements CollectorInterface
             $this->config->getLogErrorsIgnorePatterns()
         );
         $this->suppressedCount = 0;
+
+        // Magento's own customer-input validation messages (2.4.7+ address
+        // validators) are logged at CRITICAL by core. They are expected store
+        // behaviour, so they are classified out of the error list and counted
+        // per field instead of flipping status or raising new-error alerts.
+        $this->classifier = $this->config->isLogErrorsInputClassificationEnabled()
+            ? $this->classifierFactory->create([
+                'extraPatterns' => $this->config->getLogErrorsInputPatterns(),
+            ])
+            : null;
+        $this->inputHits = [];
 
         $allEntries = [];
         $filesScanned = [];
@@ -121,6 +141,8 @@ class LogErrorCollector implements CollectorInterface
             'error_count' => $totalRawErrors,
             'unique_error_count' => count($uniqueErrors),
             'suppressed_count' => $this->suppressedCount,
+            'input_rejections' => ($this->classifier ?? $this->classifierFactory->create())
+                ->summarize($this->inputHits, $this->normalizer),
             'files_scanned' => $filesScanned,
             'errors' => array_values(array_map(
                 fn(array $e) => [
@@ -168,6 +190,18 @@ class LogErrorCollector implements CollectorInterface
                     // Drop operator-triaged known-noise before it counts.
                     if ($this->isKnownNoise($message)) {
                         $this->suppressedCount++;
+                        continue;
+                    }
+
+                    // Customer input rejected by a core validator: counted
+                    // separately, never an error.
+                    $field = $this->classifier?->classify($message);
+                    if ($field !== null) {
+                        $this->inputHits[] = [
+                            'field' => $field,
+                            'timestamp' => $m[1],
+                            'message' => $message,
+                        ];
                         continue;
                     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Byte8\Pulsar\Model;
 
+use Byte8\Pulsar\Model\Collector\LogError\InputRejectionClassifier;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Encryption\EncryptorInterface;
 
@@ -32,6 +33,8 @@ class Config
     private const XML_PATH_DATABASE_SIZE_ENABLED = 'byte8_pulsar/checks/database_size_enabled';
     private const XML_PATH_LOG_ERRORS_ENABLED = 'byte8_pulsar/checks/log_errors_enabled';
     private const XML_PATH_LOG_ERRORS_IGNORE = 'byte8_pulsar/checks/log_errors_ignore_patterns';
+    private const XML_PATH_LOG_ERRORS_INPUT_CLASSIFY = 'byte8_pulsar/checks/log_errors_input_classification';
+    private const XML_PATH_LOG_ERRORS_INPUT_PATTERNS = 'byte8_pulsar/checks/log_errors_input_patterns';
     private const XML_PATH_CONTENT_INTEGRITY_ENABLED = 'byte8_pulsar/checks/content_integrity_enabled';
     private const XML_PATH_CONTENT_INTEGRITY_ALLOWLIST = 'byte8_pulsar/checks/content_integrity_script_allowlist';
     private const XML_PATH_TRANSACTIONAL_EMAIL_ENABLED = 'byte8_pulsar/checks/transactional_email_enabled';
@@ -221,6 +224,30 @@ class Config
         $raw = (string) $this->scopeConfig->getValue(self::XML_PATH_LOG_ERRORS_IGNORE);
         $patterns = array_map('trim', preg_split('/\r\n|\r|\n/', $raw) ?: []);
         return array_values(array_filter($patterns, static fn(string $p): bool => $p !== ''));
+    }
+
+    /**
+     * Whether Magento's customer-input validation messages (address telephone /
+     * street / city / name validators, logged at CRITICAL by core) are classified
+     * out of the error list and counted per field instead. Default on.
+     */
+    public function isLogErrorsInputClassificationEnabled(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::XML_PATH_LOG_ERRORS_INPUT_CLASSIFY);
+    }
+
+    /**
+     * Operator-added customer-input patterns, one per line as "field: substring"
+     * (a line without a colon is filed under "other"). Extends the built-in
+     * list for custom validators or a Magento release with new messages.
+     *
+     * @return array<string, string> substring => field
+     */
+    public function getLogErrorsInputPatterns(): array
+    {
+        return InputRejectionClassifier::parsePatterns(
+            (string) $this->scopeConfig->getValue(self::XML_PATH_LOG_ERRORS_INPUT_PATTERNS)
+        );
     }
 
     public function isContentIntegrityCheckEnabled(): bool

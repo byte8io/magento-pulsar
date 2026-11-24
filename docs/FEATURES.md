@@ -442,6 +442,7 @@ Parses recent `CRITICAL` and `ERROR` entries from `exception.log` and `system.lo
 | `error_count` | Captured ERROR/CRITICAL entries this run (after noise suppression) |
 | `unique_error_count` | Distinct error signatures |
 | `suppressed_count` | Entries dropped by the known-noise allowlist this run |
+| `input_rejections` | Customer input rejected by Magento's own validators this run: `count`, per-`fields` counts, `bursts` (runs of ≥ 4 same-field rejections no more than 10 minutes apart) and up to 10 `entries` (level `INPUT`) — see below |
 | `files_scanned` | Which of `exception.log` / `system.log` were present |
 | `errors` | Up to 20 unique errors: signature, level, truncated message, count, first/last seen |
 
@@ -461,6 +462,8 @@ one signature per variable slot, not one per payload. Rules live in
 - Degraded: any captured `ERROR` entry
 
 **Known-noise allowlist:** operators can suppress specific benign messages via `byte8_pulsar/checks/log_errors_ignore_patterns` (one case-insensitive substring per line — log messages contain commas, so not comma-separated). A matching ERROR/CRITICAL is dropped before it counts toward status or the error list, and tallied in `suppressed_count` so suppression stays observable. No wildcards are needed — a substring matches anywhere (e.g. `Could not acquire lock for cron job: plenty_` silences all `plenty_*` cron lock-contention lines).
+
+**Customer input rejections (2.4.7+):** Magento's checkout address validators (`Magento\Customer\Model\Validator\Telephone`, `Street`, `City`, `Name`) reject input outside a character allowlist — a `+` in a street, a pasted non-breaking space in a city — and the shipping-information endpoint logs every rejection at **CRITICAL** before returning it to the shopper as an input error. Those lines are expected store behaviour, not faults. The collector recognises them (`Model/Collector/LogError/InputRejectionClassifier.php`, built-in substrings of the core messages, which are hard-coded English in core and therefore locale-independent) and reports them under `input_rejections` instead of `errors`: they never move the status, and Pulsar lists them as **Customer input** rather than raising a "new log error type" alert. `bursts` flags runs of ≥ 4 same-field rejections with no more than 10 minutes between consecutive ones — one shopper stuck on the form (or a bot); either way it is the evidence that a validator is turning people away. Operators can extend the built-in list with `byte8_pulsar/checks/log_errors_input_patterns` (`field: substring`, one per line) or switch classification off with `log_errors_input_classification`.
 
 **Why it matters:** A climbing `exception.log` while most requests still return HTTP 200 is a classic silent failure — a background subsystem is throwing while the storefront looks fine. The allowlist lets teams quiet genuinely benign recurring errors without disabling the whole check.
 
