@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.0](https://github.com/byte8io/magento-pulsar/compare/v1.16.1...v1.17.0) (2026-12-14)
+
+
+### Features
+
+* classify Magento address-validator rejections as customer input, not errors ([8bdb943](https://github.com/byte8io/magento-pulsar/commit/8bdb943d6ac66511c52f446139be30f2e7574145))
+
 ## [1.16.1](https://github.com/byte8io/magento-pulsar/compare/v1.16.0...v1.16.1) (2026-11-24)
 
 
